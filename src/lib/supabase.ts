@@ -3,20 +3,27 @@ import { createClient, SupabaseClient } from '@supabase/supabase-js';
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
 
+// Validate environment variables - Check both for existence AND validity
+const isValidUrl = supabaseUrl && supabaseUrl.startsWith('https://') && supabaseUrl.includes('supabase.co');
+const isValidKey = supabaseAnonKey && supabaseAnonKey.length > 20;
+
+console.log('🔍 Env Check:', { supabaseUrl: supabaseUrl ? '✓' : '✗', supabaseAnonKey: supabaseAnonKey ? '✓' : '✗' });
+console.log('🔍 URL Valid:', isValidUrl, 'Key Valid:', isValidKey);
+
 // Validate environment variables
-if (!supabaseUrl || !supabaseAnonKey) {
-  console.warn('⚠️ Supabase credentials are missing!');
+if (!isValidUrl || !isValidKey) {
+  console.warn('⚠️ Supabase credentials are invalid or missing!');
   console.warn('Using DEMO mode (data stored locally - not persistent across sessions)');
   console.warn('To enable live database: Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY');
 }
 
 export const supabase: SupabaseClient = createClient(
-  supabaseUrl || 'https://demo.supabase.co', 
-  supabaseAnonKey || 'demo-key-not-valid'
+  isValidUrl ? supabaseUrl! : 'https://demo.supabase.co', 
+  isValidKey ? supabaseAnonKey! : 'demo-key-not-valid'
 );
 
 // Demo mode using localStorage
-export const isDemoMode = !supabaseUrl || !supabaseAnonKey;
+export const isDemoMode = !isValidUrl || !isValidKey;
 
 export const demoStorage = {
   tickets: JSON.parse(localStorage.getItem('demo_tickets') || '[]'),
@@ -60,7 +67,8 @@ export const demoStorage = {
 export const testConnection = async () => {
   if (isDemoMode) {
     console.log('📝 DEMO MODE - Using localStorage (data temporary)');
-    console.log('ℹ️  To use real database, set environment variables');
+    console.log('ℹ️  To use real database, set valid VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY');
+    console.log('✅ Demo mode initialized successfully');
     return true;
   }
   
