@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { supabase } from '../lib/supabase';
+import { supabase, isDemoMode, demoStorage } from '../lib/supabase';
 import { Ticket, Platform } from '../types';
 import {
   User, MapPin, Phone, MessageCircle, Link, ChevronRight,
@@ -55,26 +55,75 @@ export default function TicketForm({ onSuccess }: TicketFormProps) {
     setSubmitError('');
 
     const platform = detectPlatform(form.product_link);
-    const { data, error } = await supabase
-      .from('tickets')
-      .insert({
-        name: form.name.trim(),
-        address: form.address.trim(),
-        mobile_number: form.mobile_number,
-        whatsapp_number: form.whatsapp_number,
-        product_link: form.product_link.trim(),
-        platform,
-        ticket_number: '',
-      })
-      .select()
-      .single();
+    
+    // Generate ticket number
+    const ticketNum = `TKT-${new Date().getFullYear()}-${String(Math.floor(Math.random() * 99999)).padStart(5, '0')}`;
+    
+    try {
+      if (isDemoMode) {
+        // Demo mode: use localStorage
+        const demoTicket: Ticket = {
+          id: Math.random().toString(36).substr(2, 9),
+          ticket_number: ticketNum,
+          name: form.name.trim(),
+          address: form.address.trim(),
+          mobile_number: form.mobile_number,
+          whatsapp_number: form.whatsapp_number,
+          product_link: form.product_link.trim(),
+          platform,
+          status: 'open',
+          admin_reply: null,
+          discount_amount: null,
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        };
+        demoStorage.saveTicket(demoTicket);
+        setLoading(false);
+        console.log('✅ Ticket saved (DEMO MODE - localStorage):', demoTicket);
+        onSuccess(demoTicket);
+        return;
+      }
 
-    setLoading(false);
-    if (error) {
-      setSubmitError('Failed to submit ticket. Please try again.');
-      return;
+      // Production mode: use Supabase
+      const { data, error } = await supabase
+        .from('tickets')
+        .insert({
+          name: form.name.trim(),
+          address: form.address.trim(),
+          mobile_number: form.mobile_number,
+          whatsapp_number: form.whatsapp_number,
+          product_link: form.product_link.trim(),
+          platform,
+          ticket_number: ticketNum,
+        })
+        .select()
+        .single();
+
+      setLoading(false);
+      if (error) {
+        console.error('Ticket submission error:', error);
+        if (error.message.includes('duplicate')) {
+          setSubmitError('This product link has already been submitted.');
+        } else if (error.message.includes('row level security')) {
+          setSubmitError('Permission denied. Please check your account settings.');
+        } else if (error.message.includes('connection')) {
+          setSubmitError('Connection failed. Please check your internet and try again.');
+        } else {
+          setSubmitError(`Failed to submit ticket: ${error.message || 'Unknown error. Please try again.'}`);
+        }
+        return;
+      }
+      if (!data) {
+        console.error('No data returned from ticket insert');
+        setSubmitError('Ticket submitted but confirmation failed. Please refresh and track your ticket.');
+        return;
+      }
+      onSuccess(data as Ticket);
+    } catch (err) {
+      setLoading(false);
+      console.error('Unexpected error:', err);
+      setSubmitError('An unexpected error occurred. Please try again.');
     }
-    onSuccess(data as Ticket);
   };
 
   const field = (
@@ -131,34 +180,34 @@ export default function TicketForm({ onSuccess }: TicketFormProps) {
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-orange-50">
       {/* Hero */}
-      <section className="pt-14 pb-10 px-4">
+      <section className="pt-8 pb-8 px-3 sm:pt-14 sm:pb-10 sm:px-4">
         <div className="max-w-3xl mx-auto text-center">
           <div className="inline-flex items-center gap-2 bg-blue-100 text-blue-700 px-4 py-1.5 rounded-full text-sm font-medium mb-6">
             <ShoppingBag className="w-4 h-4" />
             Flipkart & Amazon Exclusive Discounts
           </div>
-          <h1 className="text-4xl sm:text-5xl font-bold text-gray-900 leading-tight mb-4">
+          <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold text-gray-900 leading-tight mb-4">
             Get the Best Deal on<br />
             <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-600 to-orange-500">
               Your Favourite Products
             </span>
           </h1>
-          <p className="text-gray-500 text-lg max-w-xl mx-auto">
+          <p className="text-gray-500 text-base sm:text-lg max-w-xl mx-auto">
             Submit your product link and our team will get you an exclusive discount within hours. Completely free service!
           </p>
 
-          <div className="mt-8 flex flex-wrap justify-center gap-6 text-sm text-gray-600">
-            <div className="flex items-center gap-2">
+          <div className="mt-8 flex flex-col sm:flex-row sm:flex-wrap justify-center gap-4 sm:gap-6 text-sm text-gray-600">
+            <div className="flex items-center justify-center gap-2">
               <div className="w-8 h-8 rounded-full bg-green-100 flex items-center justify-center text-green-600 font-bold text-xs">1</div>
               Raise a ticket
             </div>
             <div className="w-px bg-gray-200 hidden sm:block" />
-            <div className="flex items-center gap-2">
+            <div className="flex items-center justify-center gap-2">
               <div className="w-8 h-8 rounded-full bg-blue-100 flex items-center justify-center text-blue-600 font-bold text-xs">2</div>
               Admin finds discount
             </div>
             <div className="w-px bg-gray-200 hidden sm:block" />
-            <div className="flex items-center gap-2">
+            <div className="flex items-center justify-center gap-2">
               <div className="w-8 h-8 rounded-full bg-orange-100 flex items-center justify-center text-orange-600 font-bold text-xs">3</div>
               Get deal on WhatsApp
             </div>
@@ -167,15 +216,15 @@ export default function TicketForm({ onSuccess }: TicketFormProps) {
       </section>
 
       {/* Form */}
-      <section className="pb-16 px-4">
+      <section className="pb-12 sm:pb-16 px-3 sm:px-4">
         <div className="max-w-2xl mx-auto">
           <div className="bg-white rounded-2xl shadow-xl border border-gray-100 overflow-hidden">
-            <div className="bg-gradient-to-r from-blue-600 to-blue-700 px-8 py-5">
+            <div className="bg-gradient-to-r from-blue-600 to-blue-700 px-4 py-4 sm:px-8 sm:py-5">
               <h2 className="text-white font-bold text-xl">Raise a Support Ticket</h2>
               <p className="text-blue-200 text-sm mt-1">Fill in your details and paste the product link</p>
             </div>
 
-            <form onSubmit={handleSubmit} className="p-8 space-y-5">
+            <form onSubmit={handleSubmit} className="p-4 sm:p-8 space-y-5">
               {field('name', 'Your Full Name', <User className="w-4 h-4" />, 'e.g. Rahul Sharma')}
               {field('address', 'Your Address', <MapPin className="w-4 h-4" />, 'House No, Street, City, State, PIN')}
               {field('mobile_number', 'Mobile Number', <Phone className="w-4 h-4" />, '10-digit mobile number', 'tel', 'Enter without +91 or spaces')}
@@ -226,10 +275,10 @@ export default function TicketForm({ onSuccess }: TicketFormProps) {
       </section>
 
       {/* Testimonials */}
-      <section className="pb-20 px-4">
+      <section className="pb-16 sm:pb-20 px-3 sm:px-4">
         <div className="max-w-5xl mx-auto">
           <h3 className="text-center text-xl font-bold text-gray-900 mb-8">Happy Customers</h3>
-          <div className="grid sm:grid-cols-3 gap-4">
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
             {testimonials.map((t, i) => (
               <div key={i} className="bg-white rounded-xl p-5 border border-gray-100 shadow-sm">
                 <div className="flex items-center gap-1 mb-3">

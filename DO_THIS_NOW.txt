@@ -1,0 +1,65 @@
+# ⚡ DO THIS RIGHT NOW (Copy-Paste Instructions)
+
+## 5-Minute Fix
+
+### 1. Create Supabase (2 min)
+- Go: https://app.supabase.com/projects
+- Click: "New Project"
+- Enter: dealticket-prod
+- Save the password
+- Region: Asia Pacific (ap-south-1)
+- Click Create
+- WAIT until dashboard loads
+
+### 2. Copy Credentials (30 sec)
+- Click Settings > API
+- Copy these:
+  ```
+  URL: https://xxxxx.supabase.co
+  KEY: eyJhbGc...
+  ```
+
+### 3. Add to Vercel (1.5 min)
+- Go: https://vercel.com/dashboard
+- Click: deal-ticket project
+- Click: Settings > Environment Variables
+- Add two variables:
+  
+  **First:**
+  - Name: VITE_SUPABASE_URL
+  - Value: Paste the URL
+  - Check all 3 boxes
+  - Click Add
+
+  **Second:**
+  - Name: VITE_SUPABASE_ANON_KEY
+  - Value: Paste the KEY
+  - Check all 3 boxes
+  - Click Add
+
+### 4. Redeploy (2 min)
+- Click: Deployments tab
+- Find latest (top)
+- Click: ... (dots)
+- Click: Redeploy
+- WAIT for green ✓
+
+### 5. Setup Database (1 min)
+- Go back to Supabase
+- Click: SQL Editor > New Query
+- Copy file: supabase/migrations/20260623175531_create_tickets_and_feedback.sql
+- Paste into editor
+- Click: Run
+- Done ✓
+
+### 6. TEST
+- Go: https://deal-ticket.vercel.app/
+- Refresh
+- Fill form + Submit
+- Should show ticket number ✓
+
+---
+
+**THAT'S IT!**
+
+Once you have the Supabase URL and Key from Step 1, tell me and I can help you add them to Vercel programmatically.

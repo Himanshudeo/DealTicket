@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { supabase } from '../lib/supabase';
+import { supabase, isDemoMode, demoStorage } from '../lib/supabase';
 import { Ticket, Feedback, TicketStatus } from '../types';
 import {
   LogOut, RefreshCw, Search, ExternalLink, CheckCircle2,
@@ -49,13 +49,45 @@ export default function AdminPanel({ onLogout }: AdminPanelProps) {
   const [saveMsg, setSaveMsg] = useState('');
 
   const fetchTickets = useCallback(async () => {
-    const { data } = await supabase.from('tickets').select('*').order('created_at', { ascending: false });
-    if (data) setTickets(data as Ticket[]);
+    try {
+      if (isDemoMode) {
+        const tickets = demoStorage.getTickets().sort((a: any, b: any) => 
+          new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+        );
+        setTickets(tickets as Ticket[]);
+        return;
+      }
+
+      const { data, error } = await supabase.from('tickets').select('*').order('created_at', { ascending: false });
+      if (error) {
+        console.error('Error fetching tickets:', error);
+        return;
+      }
+      if (data) setTickets(data as Ticket[]);
+    } catch (err) {
+      console.error('Unexpected error fetching tickets:', err);
+    }
   }, []);
 
   const fetchFeedback = useCallback(async () => {
-    const { data } = await supabase.from('feedback').select('*').order('created_at', { ascending: false });
-    if (data) setFeedback(data as Feedback[]);
+    try {
+      if (isDemoMode) {
+        const feedback = demoStorage.getFeedback().sort((a: any, b: any) => 
+          new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+        );
+        setFeedback(feedback as Feedback[]);
+        return;
+      }
+
+      const { data, error } = await supabase.from('feedback').select('*').order('created_at', { ascending: false });
+      if (error) {
+        console.error('Error fetching feedback:', error);
+        return;
+      }
+      if (data) setFeedback(data as Feedback[]);
+    } catch (err) {
+      console.error('Unexpected error fetching feedback:', err);
+    }
   }, []);
 
   useEffect(() => {
@@ -84,22 +116,61 @@ export default function AdminPanel({ onLogout }: AdminPanelProps) {
     if (!selectedTicket) return;
     setSaving(true);
     setSaveMsg('');
-    const { data, error } = await supabase
-      .from('tickets')
-      .update({
-        admin_reply: reply.trim() || null,
-        discount_amount: discount.trim() || null,
-        status: replyStatus,
-      })
-      .eq('id', selectedTicket.id)
-      .select()
-      .single();
-    setSaving(false);
-    if (error) { setSaveMsg('Failed to save. Try again.'); return; }
-    setSaveMsg('Saved successfully!');
-    setSelectedTicket(data as Ticket);
-    setTickets(ts => ts.map(t => t.id === selectedTicket.id ? data as Ticket : t));
-    setTimeout(() => setSaveMsg(''), 3000);
+
+    try {
+      let updatedTicket: Ticket;
+
+      if (isDemoMode) {
+        // Demo mode: update localStorage
+        const updated = demoStorage.updateTicket(selectedTicket.id, {
+          admin_reply: reply.trim() || null,
+          discount_amount: discount.trim() || null,
+          status: replyStatus,
+        });
+        if (!updated) {
+          setSaving(false);
+          setSaveMsg('Update failed - ticket not found.');
+          return;
+        }
+        updatedTicket = updated as Ticket;
+      } else {
+        // Production mode: update Supabase
+        const { data, error } = await supabase
+          .from('tickets')
+          .update({
+            admin_reply: reply.trim() || null,
+            discount_amount: discount.trim() || null,
+            status: replyStatus,
+          })
+          .eq('id', selectedTicket.id)
+          .select()
+          .single();
+        
+        if (error) { 
+          setSaving(false);
+          console.error('Ticket update error:', error);
+          setSaveMsg(`Failed to save: ${error.message || 'Try again.'}`); 
+          return; 
+        }
+        if (!data) {
+          setSaving(false);
+          console.error('No data returned from ticket update');
+          setSaveMsg('Update failed - no confirmation received.');
+          return;
+        }
+        updatedTicket = data as Ticket;
+      }
+
+      setSaving(false);
+      setSaveMsg('✓ Saved successfully!');
+      setSelectedTicket(updatedTicket);
+      setTickets(ts => ts.map(t => t.id === selectedTicket.id ? updatedTicket : t));
+      setTimeout(() => setSaveMsg(''), 3000);
+    } catch (err) {
+      setSaving(false);
+      console.error('Unexpected error:', err);
+      setSaveMsg('An unexpected error occurred.');
+    }
   };
 
   const filteredTickets = tickets.filter(t => {

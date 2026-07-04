@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { supabase } from '../lib/supabase';
+import { supabase, isDemoMode, demoStorage } from '../lib/supabase';
 import { Star, X, CheckCircle2, AlertCircle } from 'lucide-react';
 
 interface FeedbackFormProps {
@@ -21,15 +21,38 @@ export default function FeedbackForm({ ticketId, onClose }: FeedbackFormProps) {
     if (!form.message.trim()) { setError('Please write a message'); return; }
     setLoading(true);
     setError('');
-    const { error: err } = await supabase.from('feedback').insert({
-      customer_name: form.customer_name.trim(),
-      rating: form.rating,
-      message: form.message.trim(),
-      ticket_id: ticketId || null,
-    });
-    setLoading(false);
-    if (err) { setError('Failed to submit. Try again.'); return; }
-    setSuccess(true);
+    
+    try {
+      const feedbackData = {
+        customer_name: form.customer_name.trim(),
+        rating: form.rating,
+        message: form.message.trim(),
+        ticket_id: ticketId || null,
+        created_at: new Date().toISOString(),
+      };
+
+      if (isDemoMode) {
+        // Demo mode: use localStorage
+        demoStorage.saveFeedback({ ...feedbackData, id: Math.random().toString(36).substr(2, 9) });
+        setLoading(false);
+        setSuccess(true);
+        return;
+      }
+
+      // Production mode: use Supabase
+      const { error: err } = await supabase.from('feedback').insert(feedbackData);
+      setLoading(false);
+      if (err) { 
+        console.error('Feedback submission error:', err);
+        setError(`Failed to submit: ${err.message || 'Try again.'}`);
+        return; 
+      }
+      setSuccess(true);
+    } catch (err) {
+      setLoading(false);
+      console.error('Unexpected error:', err);
+      setError('An unexpected error occurred.');
+    }
   };
 
   return (

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { supabase } from '../lib/supabase';
+import { supabase, isDemoMode, demoStorage } from '../lib/supabase';
 import { Ticket } from '../types';
 import {
   Search, Clock, CheckCircle2, AlertCircle, Loader2,
@@ -28,32 +28,59 @@ export default function TrackTicket() {
     setLoading(true);
     setError('');
     setTicket(null);
-    const { data, error: err } = await supabase
-      .from('tickets')
-      .select('*')
-      .eq('ticket_number', ticketNumber.trim().toUpperCase())
-      .maybeSingle();
-    setLoading(false);
-    if (err) { setError('Something went wrong. Try again.'); return; }
-    if (!data) { setError('No ticket found with this number. Please check and try again.'); return; }
-    setTicket(data as Ticket);
+    
+    try {
+      if (isDemoMode) {
+        // Demo mode: search localStorage
+        const tickets = demoStorage.getTickets();
+        const found = tickets.find((t: any) => 
+          t.ticket_number.toUpperCase() === ticketNumber.trim().toUpperCase()
+        );
+        setLoading(false);
+        if (!found) {
+          setError('No ticket found with this number. Please check and try again.');
+          return;
+        }
+        setTicket(found as Ticket);
+        return;
+      }
+
+      // Production mode: search Supabase
+      const { data, error: err } = await supabase
+        .from('tickets')
+        .select('*')
+        .eq('ticket_number', ticketNumber.trim().toUpperCase())
+        .maybeSingle();
+      setLoading(false);
+      if (err) { 
+        console.error('Ticket search error:', err);
+        setError(`Error: ${err.message || 'Something went wrong. Try again.'}`);
+        return; 
+      }
+      if (!data) { setError('No ticket found with this number. Please check and try again.'); return; }
+      setTicket(data as Ticket);
+    } catch (err) {
+      setLoading(false);
+      console.error('Unexpected error:', err);
+      setError('An unexpected error occurred.');
+    }
   };
 
   const cfg = ticket ? statusConfig[ticket.status] : null;
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-orange-50 py-16 px-4">
+    <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-orange-50 py-10 px-3 sm:py-16 sm:px-4">
       <div className="max-w-2xl mx-auto">
         <div className="text-center mb-10">
           <div className="inline-flex items-center gap-2 bg-blue-100 text-blue-700 px-4 py-1.5 rounded-full text-sm font-medium mb-4">
             <Tag className="w-4 h-4" />
             Track Ticket Status
           </div>
-          <h1 className="text-3xl font-bold text-gray-900 mb-3">Find Your Ticket</h1>
+          <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 mb-3">Find Your Ticket</h1>
           <p className="text-gray-500">Enter your ticket number to check the current status and admin response.</p>
         </div>
 
-        <form onSubmit={search} className="flex gap-3 mb-8">
+        <form onSubmit={search} className="flex flex-col sm:flex-row gap-3 mb-8">
           <div className="relative flex-1">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
             <input
@@ -67,7 +94,7 @@ export default function TrackTicket() {
           <button
             type="submit"
             disabled={loading || !ticketNumber.trim()}
-            className="px-6 py-3.5 bg-blue-600 hover:bg-blue-700 disabled:bg-gray-400 text-white font-medium rounded-xl transition-all text-sm shadow-sm"
+            className="w-full sm:w-auto px-6 py-3.5 bg-blue-600 hover:bg-blue-700 disabled:bg-gray-400 text-white font-medium rounded-xl transition-all text-sm shadow-sm"
           >
             {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Track'}
           </button>
